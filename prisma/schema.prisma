@@ -1,0 +1,116 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum SourceType {
+  HLS
+  DASH
+  MP4
+  EMBED
+  PARTNER_API
+}
+
+enum SourceStatus {
+  ACTIVE
+  INACTIVE
+  DEGRADED
+}
+
+enum MediaType {
+  MOVIE
+  SERIES
+  CHANNEL
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String?
+  passwordHash String?
+  role         String   @default("USER")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  apiKeys      ApiKey[]
+}
+
+model ApiKey {
+  id          String    @id @default(cuid())
+  name        String
+  prefix      String
+  keyHash     String    @unique
+  scopes      String[]  @default([])
+  domains     String[]  @default([])
+  rateLimit   Int       @default(60)
+  lastUsedAt  DateTime?
+  expiresAt   DateTime?
+  revokedAt   DateTime?
+  createdAt   DateTime  @default(now())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId, revokedAt])
+}
+
+model Media {
+  id          String      @id @default(cuid())
+  externalId  String?
+  type        MediaType
+  title       String
+  overview    String?
+  posterPath  String?
+  backdropPath String?
+  language    String      @default("pt-BR")
+  metadata    Json?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  episodes    Episode[]
+  sources     MediaSource[]
+  @@index([type, title])
+  @@unique([type, externalId])
+}
+
+model Episode {
+  id        String   @id @default(cuid())
+  mediaId   String
+  media     Media    @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+  season    Int
+  number    Int
+  title     String
+  sources   MediaSource[]
+  @@unique([mediaId, season, number])
+}
+
+model Source {
+  id          String       @id @default(cuid())
+  name        String
+  type        SourceType
+  status      SourceStatus @default(INACTIVE)
+  baseUrl     String
+  priority    Int          @default(100)
+  authorized  Boolean      @default(false)
+  healthCheck DateTime?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  media       MediaSource[]
+}
+
+model MediaSource {
+  id        String   @id @default(cuid())
+  mediaId   String
+  sourceId  String
+  episodeId String?
+  url       String
+  label     String?
+  language  String   @default("pt-BR")
+  isDefault Boolean  @default(false)
+  enabled   Boolean  @default(true)
+  media     Media    @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+  source    Source   @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  episode   Episode? @relation(fields: [episodeId], references: [id], onDelete: Cascade)
+  @@index([mediaId, enabled])
+  @@index([sourceId, enabled])
+}
